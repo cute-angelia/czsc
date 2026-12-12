@@ -134,12 +134,19 @@ jobs:
 
           echo "== 离线分析 =="
           rm -rf selftest_out
-          "$EXE" --csv selftest.csv --outdir selftest_out
+          "$EXE" --csv selftest.csv --outdir selftest_out 2>&1 | tee run.log
           ls -lh selftest_out
           test -s "selftest_out/TEST_daily.html"
           size=$(stat -c%s "selftest_out/TEST_daily.html" 2>/dev/null || stat -f%z "selftest_out/TEST_daily.html")
           echo "HTML 大小 $size 字节"
           if [ "$size" -lt 20000 ]; then echo "::error::HTML 过小，疑似绘图失败"; exit 1; fi
+
+          # 中文输出断言：重定向到管道时必须仍是 UTF-8，而不是一串问号
+          if ! grep -q "根日线" run.log; then
+            echo "::error::中文输出异常（编码回退失败）"
+            cat run.log
+            exit 1
+          fi
 
       - name: 压缩并计算校验和
         shell: bash

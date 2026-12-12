@@ -19,14 +19,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-# Windows 控制台/重定向到文件时，代码页可能无法编码某些字符。
-# 用替换而非抛错，保证输出不中断。
+# 输出编码兜底：
+# - Windows 控制台由 Python 用 UTF-16 走控制台 API，中文本来就正常；
+# - 但重定向到管道/文件时会退回区域编码（西文系统是 cp1252），中文会变成
+#   「?」甚至直接 UnicodeEncodeError。这里统一改成 UTF-8 并用 replace 兜底。
 for _stream in (sys.stdout, sys.stderr):
-    if hasattr(_stream, "reconfigure"):
-        try:
+    if not hasattr(_stream, "reconfigure"):
+        continue
+    try:
+        if _stream.isatty():
             _stream.reconfigure(errors="replace")
-        except Exception:
-            pass
+        else:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 from hithink_fetch import (  # noqa: E402
     credential_file_path,
