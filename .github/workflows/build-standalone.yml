@@ -1,0 +1,151 @@
+name: build-standalone
+
+# 把 scripts/analyze_stock.py 打包成免 Python 环境的独立程序。
+#
+# 为什么需要 CI：PyInstaller 不能跨平台交叉编译，Windows 的 .exe 只能在
+# Windows 上产出。这里用 GitHub 的 Windows runner 构建，产物作为 artifact 下载。
+#
+# 为什么不用编译 Rust：PyPI 上的 czsc-1.0.2-cp310-abi3-win_amd64.whl 与仓库
+# 源码逐字节一致（忽略 CRLF），直接复用官方预编译的 _native.pyd，构建约 3 分钟。
+
+on:
+  workflow_dispatch:
+    inputs:
+      onefile:
+        description: "打包成单文件（体积小但每次启动解压 200MB+，不推荐）"
+        type: boolean
+        default: false
+  push:
+    branches:
+      - feat/standalone-build
+      - master
+    paths:
+      - "scripts/analyze_stock.py"
+      - "scripts/hithink_fetch.py"
+      - "packaging/**"
+      - ".github/workflows/build-standalone.yml"
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.13"
+  CZSC_VERSION: "1.0.2"
+  APP_NAME: czsc-analyze
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      # --no-deps：czsc 会拖进 wbt → polars（184MB），而 wbt 只被用到 5 个符号，
+      # 由 packaging/wbt_shim 提供替身。依赖按实际需要显式列出，保证可复现。
+      - name: 安装运行时依赖
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-deps "czsc==${CZSC_VERSION}"
+          python -m pip install \
+            pandas numpy pyarrow requests urllib3 requests_toolbelt \
+            dill tenacity loguru tqdm pyinstaller
+
+      - name: 确认原生扩展与源码可用
+        shell: bash
+        run: |
+          python - <<'PY'
+          import sys, czsc
+          print("czsc", czsc.__version__, "from", czsc.__file__)
+          print("native:", czsc._native.__file__)
+          for blocked in ("wbt", "polars"):
+              print(f"  {blocked}:", "已安装" if __import__("importlib").util.find_spec(blocked) else "未安装")
+          from czsc import CZSC, Freq, format_standard_kline
+          from czsc.utils.plotting.lightweight import plot_czsc
+          print("CZSC / plot_czsc 可用")
+          PY
+
+      - name: 打包
+        shell: bash
+        run: |
+          MODE="--onedir"
+          if [ "${{ inputs.onefile }}" = "true" ]; then MODE="--onefile"; fi
+          echo "MODE=$MODE"
+          mkdir -p build/pyi
+          python -m PyInstaller --noconfirm "$MODE" \
+            --name "$APP_NAME" \
+            --paths packaging/wbt_shim \
+            --paths scripts \
+            --collect-all czsc \
+            --exclude-module polars \
+            --workpath build/pyi \
+            --specpath build/pyi \
+            scripts/analyze_stock.py
+
+      - name: 离线冒烟测试
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 造一份合成日线，避免测试依赖网络与 API Key
+          python - <<'PY'
+          import numpy as np, pandas as pd
+          rng = np.random.default_rng(20261212)
+          n = 900
+          px = 100 + np.cumsum(rng.normal(0, 1.5, n))
+          dt = pd.bdate_range("2022-01-03", periods=n)
+          df = pd.DataFrame({
+              "dt": dt, "symbol": "TEST.SZ",
+              "open": px + rng.normal(0, 0.4, n),
+              "close": px,
+              "high": px + abs(rng.normal(0, 0.8, n)),
+              "low": px - abs(rng.normal(0, 0.8, n)),
+              "vol": rng.integers(100000, 900000, n),
+          })
+          df["amount"] = df["vol"] * df["close"]
+          df.to_csv("selftest.csv", index=False)
+          print("selftest.csv", len(df), "行")
+          PY
+
+          if [ -f "dist/$APP_NAME/$APP_NAME.exe" ]; then EXE="dist/$APP_NAME/$APP_NAME.exe"; else EXE="dist/$APP_NAME"; fi
+          echo "== --help =="
+          "$EXE" --help
+
+          echo "== 离线分析 =="
+          rm -rf selftest_out
+          "$EXE" --csv selftest.csv --outdir selftest_out
+          ls -lh selftest_out
+          test -s "selftest_out/TEST_daily.html"
+          size=$(stat -c%s "selftest_out/TEST_daily.html" 2>/dev/null || stat -f%z "selftest_out/TEST_daily.html")
+          echo "HTML 大小 $size 字节"
+          if [ "$size" -lt 20000 ]; then echo "::error::HTML 过小，疑似绘图失败"; exit 1; fi
+
+      - name: 压缩并计算校验和
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          if [ -d "$APP_NAME" ]; then
+            name="$APP_NAME-windows-x64.zip"
+            powershell -Command "Compress-Archive -Path '$APP_NAME' -DestinationPath '$name' -CompressionLevel Optimal -Force"
+          else
+            name="$APP_NAME-windows-x64-onefile.zip"
+            powershell -Command "Compress-Archive -Path '$APP_NAME.exe' -DestinationPath '$name' -Force"
+          fi
+          ls -lh "$name"
+          sha256sum "$name" | tee "$name.sha256"
+          echo "ZIP_NAME=$name" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: czsc-analyze-windows-x64
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 30

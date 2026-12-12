@@ -19,6 +19,8 @@ manuscrips/
 build/
 develop-eggs/
 dist/
+# 打包二进制用的精简虚拟环境（scripts/build_binary.sh 创建）
+.packenv/
 downloads/
 eggs/
 diagrams/*
