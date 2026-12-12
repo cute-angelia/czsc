@@ -32,6 +32,10 @@ env:
   PYTHON_VERSION: "3.13"
   CZSC_VERSION: "1.0.2"
   APP_NAME: czsc-analyze
+  # GitHub 的 Windows runner 使用 en-US 区域设置（cp1252），
+  # 管道里输出中文会 UnicodeEncodeError，统一按 UTF-8 处理。
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
 
 jobs:
   build:
