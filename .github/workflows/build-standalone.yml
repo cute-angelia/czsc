@@ -57,18 +57,29 @@ jobs:
             pandas numpy pyarrow requests urllib3 requests_toolbelt \
             dill tenacity loguru tqdm pyinstaller
 
+          # 仓库的 czsc/ 源码树缺少已编译的原生扩展。把官方 win_amd64 轮子里的
+          # _native.pyd 放进源码树，使仓库布局与本地开发机一致（.so/.pyd 同目录），
+          # 打包时无论解析到源码树还是 site-packages，都能拿到原生模块。
+          SITE=$(python -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
+          echo "site-packages: $SITE"
+          cp -v "$SITE/czsc/_native.pyd" czsc/_native.pyd
+          ls -lh czsc/_native.pyd
+
       - name: 确认原生扩展与源码可用
         shell: bash
         run: |
+          set -euo pipefail
+          # 让仓库里的 czsc/ 源码树生效（与本地开发布局一致），
+          # wbt 由 packaging/wbt_shim 提供替身。
+          export PYTHONPATH="$PWD/packaging/wbt_shim"
           python - <<'PY'
-          import sys, czsc
+          import czsc
           print("czsc", czsc.__version__, "from", czsc.__file__)
           print("native:", czsc._native.__file__)
-          for blocked in ("wbt", "polars"):
-              print(f"  {blocked}:", "已安装" if __import__("importlib").util.find_spec(blocked) else "未安装")
           from czsc import CZSC, Freq, format_standard_kline
           from czsc.utils.plotting.lightweight import plot_czsc
-          print("CZSC / plot_czsc 可用")
+          from wbt import WeightBacktest  # 替身
+          print("CZSC / plot_czsc / wbt 替身 均可用")
           PY
 
       - name: 打包
@@ -81,6 +92,7 @@ jobs:
           python -m PyInstaller --noconfirm "$MODE" \
             --name "$APP_NAME" \
             --paths packaging/wbt_shim \
+            --paths . \
             --paths scripts \
             --collect-all czsc \
             --exclude-module polars \
