@@ -15,14 +15,9 @@
 # pyarrow 无法去掉：czsc/research.py 在导入期就 import 它。
 #
 # 注意：PyInstaller 不能跨平台交叉编译。
-#   - 给 macOS 用户 → 在 macOS 上跑（Intel 与 Apple Silicon 需分别构建）
-#   - 给 Windows 用户 → 必须在 Windows 上执行等价命令：
-#       py -3 -m venv .packenv
-#       .packenv\Scripts\pip install pandas numpy requests urllib3 requests_toolbelt ^
-#           dill tenacity loguru tqdm pyarrow pyinstaller
-#       .packenv\Scripts\pyinstaller --noconfirm --onedir --name czsc-analyze ^
-#           --paths packaging\wbt_shim --paths . --collect-all czsc ^
-#           --exclude-module polars scripts\analyze_stock.py
+#   - macOS（Intel / Apple Silicon 需分别构建）→ 本脚本
+#   - Windows → scripts/build_binary.ps1，或走 GitHub Actions
+#     （.github/workflows/build-standalone.yml，约 2 分钟出 artifact）
 
 set -euo pipefail
 
