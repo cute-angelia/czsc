@@ -107,6 +107,10 @@ release = [
 all = [
     "czsc[test,dev,release]",
 ]
+server = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+]
 
 [project.urls]
 Homepage = "https://github.com/waditu/czsc"

@@ -1,0 +1,13 @@
+services:
+  czsc-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ghcr.io/cute-angelia/czsc-api:latest
+    container_name: czsc-api
+    restart: unless-stopped
+    ports:
+      - "18080:18080"
+    environment:
+      - TZ=Asia/Shanghai
+      - CZSC_MAX_BI_NUM=500
