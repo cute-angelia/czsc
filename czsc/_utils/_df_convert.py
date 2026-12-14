@@ -13,8 +13,6 @@ Pandas <-> Arrow IPC 字节流互转工具
 """
 
 import pandas as pd
-import pyarrow as pa
-import pyarrow.ipc as ipc
 
 
 def pandas_to_arrow_bytes(df: pd.DataFrame | pd.Series) -> bytes:
@@ -36,6 +34,9 @@ def pandas_to_arrow_bytes(df: pd.DataFrame | pd.Series) -> bytes:
           这种规模请改用磁盘文件 + 流式写入的方案
     """
     # 第一步：把 Pandas DataFrame 转为 PyArrow Table，会做一次类型推断
+    import pyarrow as pa
+    import pyarrow.ipc as ipc
+
     table = pa.Table.from_pandas(df)
 
     # 第二步：序列化为 Arrow IPC 文件格式
@@ -66,6 +67,9 @@ def arrow_bytes_to_pd_df(arrow_bytes: bytes) -> pd.DataFrame:
         ``reader.get_record_batch(i)`` 逐批读取以控制内存峰值。
     """
     # 用 BufferReader 把 bytes 包装为可读流
+    import pyarrow as pa
+    import pyarrow.ipc as ipc
+
     buffer = pa.BufferReader(arrow_bytes)
 
     # 通过 IPC 文件格式读取 Arrow Table（含 schema 与 footer 校验）
