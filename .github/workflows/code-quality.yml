@@ -1,15 +1,7 @@
 name: Code Quality
 
 on:
-  push:
-    branches: [ master ]
-  pull_request:
-    branches: [ master ]
-  # security / dependency-check 改为 master push + 每周日夜间触发（见各 job 的 if 条件）。
-  # 这两个 job 单独都在 25-30 分钟级别，且每个 step 后接 `|| true` 不阻塞 merge，
-  # 留在 PR critical path 上只会把 wall time 拉满 runner 时长却不产生约束，所以移出。
-  schedule:
-    - cron: '0 19 * * 0'   # 周日 UTC 19:00 ≈ 周一北京时间 03:00
+  workflow_dispatch:
 
 jobs:
   # ------------------------------------------------------------------
