@@ -255,10 +255,11 @@ def analyze(req: AnalyzeRequest) -> dict[str, Any]:
     target_freq = _FREQ_MAP[req.freq]
     os.environ["CZSC_MAX_BI_NUM"] = str(req.max_bi_num)
 
+    daily_bars = format_standard_kline(df, freq=Freq.D)
     if target_freq == Freq.D:
-        raw_bars = format_standard_kline(df, freq=Freq.D)
+        raw_bars = daily_bars
     else:
-        raw_bars = resample_bars(df, target_freq)
+        raw_bars = resample_bars(daily_bars, target_freq)
 
     if len(raw_bars) < 5:
         raise HTTPException(status_code=400, detail=f"重采样为 {req.freq} 后 K 线不足（{len(raw_bars)} 根）")

@@ -43,10 +43,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /wheels/*.whl /tmp/wheels/
-RUN pip install --no-cache-dir /tmp/wheels/*.whl "fastapi>=0.115.0" "uvicorn[standard]>=0.30.0" \
+RUN pip install --no-cache-dir --no-deps /tmp/wheels/*.whl \
+    && pip install --no-cache-dir \
+        pandas numpy requests urllib3 requests_toolbelt \
+        dill tenacity loguru tqdm fastapi uvicorn \
     && rm -rf /tmp/wheels
 
+# 用 wbt_shim 遮蔽 wbt，避免拉入 polars/pyarrow/scipy/plotly 等重型依赖
+COPY packaging/wbt_shim/wbt ./wbt
 COPY server ./server
+
+RUN python -c "import server.app; print('czsc-api import OK')"
 
 EXPOSE 18080
 
